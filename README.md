@@ -2,7 +2,7 @@
 
 A GitHub-powered developer discovery network. Connect your GitHub account and DevLink automatically analyzes your repositories, calculates a developer score, and makes your profile discoverable to other developers by stack, language, and project type.
 
-**Live Demo:** https://your-devlink-vercel-url.vercel.app
+**Live Demo:** https://devlink-beige-five.vercel.app
 
 ---
 
