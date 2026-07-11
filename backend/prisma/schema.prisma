@@ -1,0 +1,72 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  String   @id @default(cuid())
+  githubId            String   @unique
+  username            String   @unique
+  name                String?
+  email               String?
+  avatar              String?
+  bio                 String?
+  location            String?
+  githubUrl           String?
+  githubAccessToken   String?  // ← add this
+  score               Int      @default(0)
+  languages           String[]
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  repos               Repo[]
+  followers           Follow[] @relation("following")
+  following           Follow[] @relation("follower")
+  notifications       Notification[]
+}
+
+model Repo {
+  id          String   @id @default(cuid())
+  githubId    Int      @unique
+  name        String
+  description String?
+  url         String
+  stars       Int      @default(0)
+  forks       Int      @default(0)
+  language    String?
+  topics      String[]
+  complexity  Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+  follower    User     @relation("follower", fields: [followerId], references: [id])
+  following   User     @relation("following", fields: [followingId], references: [id])
+
+  @@unique([followerId, followingId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  type      String
+  message   String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+}
