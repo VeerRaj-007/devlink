@@ -44,6 +44,52 @@ interface Notification {
   createdAt: string;
 }
 
+function ProfileSkeleton() {
+  return (
+    <div className="bg-[#1e1e1e] border border-[#3d3d3d] rounded-xl p-6 mb-6 animate-pulse">
+      <div className="flex items-start gap-6">
+        <div className="w-20 h-20 rounded-full bg-[#2d2d2d] shrink-0" />
+        <div className="flex-1">
+          <div className="flex items-start justify-between">
+            <div className="space-y-2">
+              <div className="h-5 bg-[#2d2d2d] rounded w-32" />
+              <div className="h-3 bg-[#2d2d2d] rounded w-24" />
+            </div>
+            <div className="h-8 w-12 bg-[#2d2d2d] rounded" />
+          </div>
+          <div className="flex gap-6 mt-5">
+            <div className="h-3 bg-[#2d2d2d] rounded w-16" />
+            <div className="h-3 bg-[#2d2d2d] rounded w-16" />
+            <div className="h-3 bg-[#2d2d2d] rounded w-16" />
+          </div>
+          <div className="flex gap-2 mt-4">
+            <div className="h-5 bg-[#2d2d2d] rounded-full w-20" />
+            <div className="h-5 bg-[#2d2d2d] rounded-full w-24" />
+            <div className="h-5 bg-[#2d2d2d] rounded-full w-16" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RepoSkeleton() {
+  return (
+    <div className="bg-[#1e1e1e] border border-[#3d3d3d] rounded-lg p-4 animate-pulse">
+      <div className="flex items-start justify-between mb-2">
+        <div className="h-4 bg-[#2d2d2d] rounded w-28" />
+        <div className="h-3 bg-[#2d2d2d] rounded w-12" />
+      </div>
+      <div className="h-3 bg-[#2d2d2d] rounded w-full mb-1" />
+      <div className="h-3 bg-[#2d2d2d] rounded w-3/4 mb-3" />
+      <div className="flex gap-2">
+        <div className="h-3 bg-[#2d2d2d] rounded w-16" />
+        <div className="h-3 bg-[#2d2d2d] rounded w-12" />
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const { user, token, logout } = useAuth();
@@ -52,38 +98,53 @@ export default function DashboardPage() {
   const [repos, setRepos] = useState<Repo[]>([]);
   const [searchResults, setSearchResults] = useState<User[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [isLoading, setIsLoading] = useState(true);
   const [isSearching, setIsSearching] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [showNotifications, setShowNotifications] = useState(false);
   const [followingMap, setFollowingMap] = useState<Record<string, boolean>>({});
 
+  // Separate loading states per section
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [reposLoading, setReposLoading] = useState(true);
+
   const fetchProfile = useCallback(async () => {
     if (!user || !token) return null;
-    const res = await fetch(`${BACKEND_URL}/users/${user.id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    return data.user;
+    try {
+      const res = await fetch(`${BACKEND_URL}/users/${user.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      return data.user || null;
+    } catch {
+      return null;
+    }
   }, [user, token]);
 
   const fetchRepos = useCallback(async () => {
     if (!user || !token) return [];
-    const res = await fetch(`${BACKEND_URL}/repos/user/${user.id}`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    return data.repos || [];
+    try {
+      const res = await fetch(`${BACKEND_URL}/repos/user/${user.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      return data.repos || [];
+    } catch {
+      return [];
+    }
   }, [user, token]);
 
   const fetchNotifications = useCallback(async () => {
     if (!token) return [];
-    const res = await fetch(`${BACKEND_URL}/notifications`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    const data = await res.json();
-    return (data.notifications || []) as Notification[];
+    try {
+      const res = await fetch(`${BACKEND_URL}/notifications`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      return (data.notifications || []) as Notification[];
+    } catch {
+      return [];
+    }
   }, [token]);
 
   useEffect(() => {
@@ -94,17 +155,27 @@ export default function DashboardPage() {
 
     let cancelled = false;
 
-    Promise.all([fetchProfile(), fetchRepos(), fetchNotifications()]).then(
-      ([profileData, reposData, notifData]) => {
-        if (!cancelled) {
-          setProfile(profileData);
-          setRepos(reposData);
-          setNotifications(notifData);
-          setUnreadCount(notifData.filter((n: Notification) => !n.read).length);
-          setIsLoading(false);
-        }
-      },
-    );
+    // Load each section independently — don't block on each other
+    fetchProfile().then((data) => {
+      if (!cancelled) {
+        setProfile(data);
+        setProfileLoading(false);
+      }
+    });
+
+    fetchRepos().then((data) => {
+      if (!cancelled) {
+        setRepos(data);
+        setReposLoading(false);
+      }
+    });
+
+    fetchNotifications().then((data) => {
+      if (!cancelled) {
+        setNotifications(data);
+        setUnreadCount(data.filter((n: Notification) => !n.read).length);
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -117,7 +188,6 @@ export default function DashboardPage() {
       setSearchResults([]);
       return;
     }
-
     setIsSearching(true);
     try {
       const res = await fetch(
@@ -128,8 +198,8 @@ export default function DashboardPage() {
       );
       const data = await res.json();
       setSearchResults(data.users || []);
-    } catch (error) {
-      console.error("Search failed:", error);
+    } catch {
+      console.error("Search failed");
     } finally {
       setIsSearching(false);
     }
@@ -138,15 +208,13 @@ export default function DashboardPage() {
   const handleFollow = async (targetUserId: string) => {
     if (!token) return;
     const isFollowing = followingMap[targetUserId];
-
     setFollowingMap((prev) => ({ ...prev, [targetUserId]: !isFollowing }));
-
     try {
       await fetch(`${BACKEND_URL}/follows/${targetUserId}`, {
         method: isFollowing ? "DELETE" : "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
-    } catch (error) {
+    } catch {
       setFollowingMap((prev) => ({ ...prev, [targetUserId]: isFollowing }));
     }
   };
@@ -161,21 +229,16 @@ export default function DashboardPage() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#0f0f0f]">
-        <p className="text-gray-500 text-sm">Loading your profile...</p>
-      </main>
-    );
-  }
-
+  // Page shows immediately — no full-page loading screen
   return (
     <main className="min-h-screen bg-[#0f0f0f]">
-      {/* Navbar */}
+      {/* Navbar — instant */}
       <div className="flex items-center justify-between px-8 py-4 border-b border-[#2d2d2d] relative">
         <h1 className="text-white font-bold text-xl">DevLink</h1>
         <div className="flex items-center gap-4">
-          <span className="text-gray-400 text-sm">{user?.username}</span>
+          <span className="text-gray-400 text-sm" suppressHydrationWarning>
+            {user?.username}
+          </span>
 
           {/* Notification Bell */}
           <button
@@ -240,8 +303,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="max-w-5xl mx-auto px-8 py-8">
-        {/* Profile Card */}
-        {profile && (
+        {/* Profile — skeleton while loading, real data when ready */}
+        {profileLoading ? (
+          <ProfileSkeleton />
+        ) : profile ? (
           <div className="bg-[#1e1e1e] border border-[#3d3d3d] rounded-xl p-6 mb-6">
             <div className="flex items-start gap-6">
               {profile.avatar && (
@@ -331,14 +396,16 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
-        )}
+        ) : null}
 
         <div className="grid grid-cols-2 gap-6">
-          {/* Your Repos */}
+          {/* Repos — skeleton while loading */}
           <div>
             <h3 className="text-white font-semibold mb-3">Your Repos</h3>
             <div className="flex flex-col gap-3">
-              {repos.length === 0 ? (
+              {reposLoading ? (
+                [1, 2, 3].map((i) => <RepoSkeleton key={i} />)
+              ) : repos.length === 0 ? (
                 <p className="text-gray-600 text-sm">No repos analyzed yet.</p>
               ) : (
                 repos.map((repo) => (
@@ -379,7 +446,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Discover Developers */}
+          {/* Search — always instant */}
           <div>
             <h3 className="text-white font-semibold mb-3">
               Discover Developers
